@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --color-aqua-50: #effaff;
+  --color-aqua-100: #def4ff;
+  --color-aqua-200: #b6ebff;
+  --color-aqua-300: #75deff;
+  --color-aqua-400: #2ccfff;
+  --color-aqua-500: #00b4d8;
+  --color-aqua-600: #0096c7;
+  --color-aqua-700: #0077b6;
+  --color-aqua-800: #023e8a;
+  --color-aqua-900: #03045e;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+}

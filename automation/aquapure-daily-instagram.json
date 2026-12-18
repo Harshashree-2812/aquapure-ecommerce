@@ -1,0 +1,201 @@
+{
+  "name": "AquaPure Daily AI Instagram Product Poster",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 10,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "trigger-daily",
+      "name": "Daily 10 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "={{$env.GOOGLE_SHEETS_ID}}" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Products" },
+        "filtersUI": {
+          "values": [{ "lookupColumn": "posted", "lookupValue": "FALSE" }]
+        },
+        "options": { "returnFirstMatch": true }
+      },
+      "id": "gsheet-read",
+      "name": "Fetch Next Unposted Product",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [{ "name": "key", "value": "={{$env.GEMINI_API_KEY}}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"contents\":[{\"parts\":[{\"text\":\"Write an engaging Instagram product post caption (max 90 words) and 12 relevant hashtags in plain text for AquaPure water purifier product: {{$json.name}} ({{$json.category}}), Price: ₹{{$json.price}}. Details: {{$json.description}}. Return ONLY JSON with keys caption and hashtags.\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\"}}"
+      },
+      "id": "gemini-caption",
+      "name": "Gemini Caption & Hashtags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{$env.HUGGINGFACE_API_TOKEN}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"inputs\":\"Commercial studio product photography of {{$('Fetch Next Unposted Product').item.json.imagePrompt}}, crystal water splashes, minimalist luxury kitchen, soft blue lighting, 8k\"}",
+        "options": {
+          "response": { "response": { "responseFormat": "file" } }
+        }
+      },
+      "id": "hf-image",
+      "name": "Hugging Face AI Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudinary.com/v1_1/{{$env.CLOUDINARY_CLOUD_NAME}}/image/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            { "name": "upload_preset", "value": "={{$env.CLOUDINARY_UPLOAD_PRESET}}" },
+            { "name": "folder", "value": "aquapure/instagram" },
+            { "parameterType": "formBinaryData", "name": "file", "inputDataFieldName": "data" }
+          ]
+        }
+      },
+      "id": "cloudinary-upload",
+      "name": "Upload to Cloudinary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 420]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "merge-data",
+      "name": "Merge Caption & Public Image",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nlet parsed = { caption: 'Pure water, healthy life with AquaPure!', hashtags: '#AquaPure #CleanWater #ROPurifier' };\ntry { parsed = JSON.parse(raw); } catch {}\nconst imageUrl = $input.first().json.secure_url;\nconst sku = $('Fetch Next Unposted Product').first().json.sku;\nreturn [{ json: { imageUrl, sku, fullCaption: `${parsed.caption}\\n\\n${parsed.hashtags}` } }];"
+      },
+      "id": "format-post",
+      "name": "Format Instagram Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{$env.META_INSTAGRAM_ACCOUNT_ID}}/media",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "image_url", "value": "={{$json.imageUrl}}" },
+            { "name": "caption", "value": "={{$json.fullCaption}}" },
+            { "name": "access_token", "value": "={{$env.META_PAGE_ACCESS_TOKEN}}" }
+          ]
+        }
+      },
+      "id": "ig-create-media",
+      "name": "Instagram Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{$env.META_INSTAGRAM_ACCOUNT_ID}}/media_publish",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "creation_id", "value": "={{$json.id}}" },
+            { "name": "access_token", "value": "={{$env.META_PAGE_ACCESS_TOKEN}}" }
+          ]
+        }
+      },
+      "id": "ig-publish",
+      "name": "Instagram Publish Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "mode": "id", "value": "={{$env.GOOGLE_SHEETS_ID}}" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Products" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sku": "={{$('Format Instagram Payload').item.json.sku}}",
+            "posted": "TRUE",
+            "lastPostedAt": "={{$now.toISO()}}"
+          },
+          "matchingColumns": ["sku"]
+        }
+      },
+      "id": "gsheet-mark-posted",
+      "name": "Mark Product Posted in Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1980, 300]
+    }
+  ],
+  "connections": {
+    "Daily 10 AM Trigger": { "main": [[{ "node": "Fetch Next Unposted Product", "type": "main", "index": 0 }]] },
+    "Fetch Next Unposted Product": {
+      "main": [
+        [
+          { "node": "Gemini Caption & Hashtags", "type": "main", "index": 0 },
+          { "node": "Hugging Face AI Image", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Gemini Caption & Hashtags": { "main": [[{ "node": "Merge Caption & Public Image", "type": "main", "index": 0 }]] },
+    "Hugging Face AI Image": { "main": [[{ "node": "Upload to Cloudinary", "type": "main", "index": 0 }]] },
+    "Upload to Cloudinary": { "main": [[{ "node": "Merge Caption & Public Image", "type": "main", "index": 1 }]] },
+    "Merge Caption & Public Image": { "main": [[{ "node": "Format Instagram Payload", "type": "main", "index": 0 }]] },
+    "Format Instagram Payload": { "main": [[{ "node": "Instagram Create Media Container", "type": "main", "index": 0 }]] },
+    "Instagram Create Media Container": { "main": [[{ "node": "Instagram Publish Post", "type": "main", "index": 0 }]] },
+    "Instagram Publish Post": { "main": [[{ "node": "Mark Product Posted in Sheet", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

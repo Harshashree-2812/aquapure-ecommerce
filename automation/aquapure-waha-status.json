@@ -1,0 +1,56 @@
+{
+  "name": "AquaPure Bonus - WhatsApp Status via WAHA",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "triggerAtHour": 10, "triggerAtMinute": 15 }]
+        }
+      },
+      "id": "waha-trigger",
+      "name": "Daily 10:15 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "mode": "id", "value": "={{$env.GOOGLE_SHEETS_ID}}" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Products" },
+        "options": { "returnFirstMatch": true }
+      },
+      "id": "waha-sheet",
+      "name": "Read Featured Product",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.WAHA_BASE_URL}}/api/default/status/image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-Api-Key", "value": "={{$env.WAHA_API_KEY}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"file\":{\"url\":\"https://res.cloudinary.com/{{$env.CLOUDINARY_CLOUD_NAME}}/image/upload/aquapure/products/{{$json.sku}}.png\",\"mimetype\":\"image/png\"},\"caption\":\"💧 {{$json.name}} — Now at ₹{{$json.price}} on AquaPure!\"}"
+      },
+      "id": "waha-post-status",
+      "name": "Post WhatsApp Status (WAHA)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Daily 10:15 AM Trigger": { "main": [[{ "node": "Read Featured Product", "type": "main", "index": 0 }]] },
+    "Read Featured Product": { "main": [[{ "node": "Post WhatsApp Status (WAHA)", "type": "main", "index": 0 }]] }
+  },
+  "active": false
+}
