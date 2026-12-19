@@ -76,3 +76,23 @@ export async function triggerLocalNotification(title: string, body: string): Pro
     // ignore if notification permissions not granted
   }
 }
+
+/** Dispatches email/SMS alert via the Vercel serverless /api/send-notification endpoint. */
+export async function sendRemoteNotificationAlert(payload: {
+  toEmail?: string;
+  toPhone?: string;
+  subject: string;
+  message: string;
+}): Promise<void> {
+  const apiBase = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
+  if (!apiBase) return;
+  try {
+    await fetch(`${apiBase}/api/send-notification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Best-effort alert; Firestore notification & local push remain authoritative
+  }
+}

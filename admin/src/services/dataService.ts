@@ -48,6 +48,23 @@ export function subscribeDevChanges(fn: () => void): () => void {
   return () => devListeners.delete(fn);
 }
 
+async function dispatchRemoteAlert(payload: {
+  toEmail?: string;
+  toPhone?: string;
+  subject: string;
+  message: string;
+}): Promise<void> {
+  try {
+    await fetch('/api/send-notification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Best-effort email/SMS alert via Vercel serverless function
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Subscriptions
 // ---------------------------------------------------------------------------
@@ -231,14 +248,22 @@ export async function updateOrderStatus(order: Order, status: OrderStatus): Prom
 
   const meta = STATUS_TO_NOTIF[status];
   if (meta) {
+    const title = `${meta.label} (${order.orderId})`;
+    const message = `Your AquaPure order ${order.orderId} is now ${status}.`;
     await addDoc(collection(db, 'notifications'), {
       userId: order.userId,
-      title: `${meta.label} (${order.orderId})`,
-      message: `Your AquaPure order ${order.orderId} is now ${status}.`,
+      title,
+      message,
       type: meta.type,
       referenceId: order.orderId,
       read: false,
       createdAt: now,
+    });
+    void dispatchRemoteAlert({
+      toEmail: order.customerEmail,
+      toPhone: order.customerPhone,
+      subject: title,
+      message,
     });
   }
 }
@@ -285,17 +310,27 @@ export async function updateDealerApproval(
     { merge: true }
   );
 
+  const dealerTitle = `Dealer Account ${approvalStatus === 'approved' ? 'Approved' : 'Updated'}`;
+  const dealerMessage =
+    approvalStatus === 'approved'
+      ? `Congratulations ${dealer.businessName}! Your wholesale dealer account is now approved.`
+      : `Your dealer application status is ${approvalStatus}. ${rejectionReason ?? ''}`;
+
   await addDoc(collection(db, 'notifications'), {
     userId: dealer.uid,
-    title: `Dealer Account ${approvalStatus === 'approved' ? 'Approved' : 'Updated'}`,
-    message:
-      approvalStatus === 'approved'
-        ? `Congratulations ${dealer.businessName}! Your wholesale dealer account is now approved.`
-        : `Your dealer application status is ${approvalStatus}. ${rejectionReason ?? ''}`,
+    title: dealerTitle,
+    message: dealerMessage,
     type: 'dealer_approval',
     referenceId: dealer.uid,
     read: false,
     createdAt: now,
+  });
+
+  void dispatchRemoteAlert({
+    toEmail: dealer.email,
+    toPhone: dealer.phone,
+    subject: dealerTitle,
+    message: dealerMessage,
   });
 }
 
@@ -325,16 +360,26 @@ export async function updateServiceBookingStatus(
     updatedAt: now,
   });
 
+  const bookingTitle = `Service Booking ${status.replace('_', ' ')}`;
+  const bookingMessage = `Booking ${booking.bookingId} (${booking.productName}) is ${status.replace('_', ' ')}.${
+    technicianName ? ` Technician: ${technicianName}.` : ''
+  }`;
+
   await addDoc(collection(db, 'notifications'), {
     userId: booking.userId,
-    title: `Service Booking ${status.replace('_', ' ')}`,
-    message: `Booking ${booking.bookingId} (${booking.productName}) is ${status.replace('_', ' ')}.${
-      technicianName ? ` Technician: ${technicianName}.` : ''
-    }`,
+    title: bookingTitle,
+    message: bookingMessage,
     type: 'service_booking',
     referenceId: booking.bookingId,
     read: false,
     createdAt: now,
+  });
+
+  void dispatchRemoteAlert({
+    toEmail: booking.customerEmail,
+    toPhone: booking.customerPhone,
+    subject: bookingTitle,
+    message: bookingMessage,
   });
 }
 

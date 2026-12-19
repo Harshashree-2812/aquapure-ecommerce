@@ -18,7 +18,10 @@ import { OsmAddressPicker } from '@/src/components/OsmAddressPicker';
 import { useAuth } from '@/src/context/AuthContext';
 import { useCart } from '@/src/context/CartContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
-import { triggerLocalNotification } from '@/src/services/notifications';
+import {
+  sendRemoteNotificationAlert,
+  triggerLocalNotification,
+} from '@/src/services/notifications';
 import { cardShadow } from '@/src/theme/colors';
 import {
   loadUserAddresses,
@@ -110,10 +113,16 @@ export default function CheckoutScreen() {
       razorpayPaymentId: rzpPaymentId,
     });
 
-    await triggerLocalNotification(
-      `Order Placed (${order.orderId})`,
-      `Your AquaPure order of ₹${order.totalAmount.toLocaleString('en-IN')} is confirmed.`
-    );
+    const notifTitle = `Order Placed (${order.orderId})`;
+    const notifMessage = `Your AquaPure order of ₹${order.totalAmount.toLocaleString('en-IN')} is confirmed (${method === 'razorpay_test' ? 'Paid via Razorpay' : 'Cash on Delivery'}).`;
+
+    await triggerLocalNotification(notifTitle, notifMessage);
+    void sendRemoteNotificationAlert({
+      toEmail: user.email,
+      toPhone: user.phone,
+      subject: notifTitle,
+      message: notifMessage,
+    });
     clearCart();
     router.replace({
       pathname: '/payment-result',

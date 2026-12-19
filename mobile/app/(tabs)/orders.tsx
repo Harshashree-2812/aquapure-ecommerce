@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, Package, Wrench } from 'lucide-react-native';
 import { useAuth } from '@/src/context/AuthContext';
 import { useAppTheme } from '@/src/context/ThemeContext';
+import { sendRemoteNotificationAlert } from '@/src/services/notifications';
 import { cardShadow } from '@/src/theme/colors';
 import {
   createServiceBooking,
@@ -93,6 +94,12 @@ export default function OrdersAndServiceScreen() {
           pincode: pincode.trim(),
         },
         issueNotes: issueNotes.trim(),
+      });
+      void sendRemoteNotificationAlert({
+        toEmail: user.email,
+        toPhone: user.phone,
+        subject: `Service Booking (${created.bookingId})`,
+        message: `Your AquaPure ${serviceType.replace('_', ' ')} request for ${productName.trim()} on ${preferredDate.trim()} (${preferredSlot}) has been received.`,
       });
       Alert.alert('Booking Created', `Service Booking ${created.bookingId} submitted.`);
       setIssueNotes('');
